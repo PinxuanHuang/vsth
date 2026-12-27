@@ -11,12 +11,14 @@ from credentials import protect_password, unprotect_password
 from ticket_types import (DEFAULT_TICKET_TYPE, DEFAULT_ESLITE_TICKET_TYPE,
                           get_ticket_type, get_eslite_ticket_type)
 from ticket_types import DEFAULT_MIRAMAR_TICKET_TYPE, get_miramar_ticket_type
+from spot_settings import SPOT_URL, preferred_seats as spot_preferred_seats
 
 
 BOOKING_SITES = {
     "威秀": "https://www.vscinemas.com.tw/hold",
     "誠品": "https://arthouse.eslite.com/member/Login.aspx?RedirectUrl=%2fvisMbrBookings.aspx",
     "美麗華影城": "https://www.miramarcinemas.tw/Member/Login",
+    "光點華山": SPOT_URL,
 }
 
 
@@ -90,6 +92,9 @@ def parse_eslite_movie_keywords(value):
 
 @dataclass
 class Settings:
+    spot_ticket_name: str = '早優票'
+    spot_fallback_name: str = ''
+    spot_preferred: str = ''
     url: str = BOOKING_SITES["威秀"]
     cinema: str = ""
     eslite_cinema: str = ESLITE_CINEMAS[0]
@@ -136,6 +141,20 @@ class Settings:
 
     def validate(self, *, require_showtime=True):
         self.validate_seats()
+        if self.url == SPOT_URL:
+            if any(not isinstance(getattr(self, key), str) for key in ('spot_ticket_name', 'spot_fallback_name', 'spot_preferred')):
+                raise ValueError('光點設定必須是文字。')
+            if not self.spot_ticket_name.strip():
+                raise ValueError('請輸入光點主要票種。')
+            spot_preferred_seats(self.spot_preferred)
+            if require_showtime or self.showtime:
+                parse_showtime(self.showtime)
+            if require_showtime and not parse_eslite_movie_keywords(self.eslite_movie):
+                raise ValueError('請輸入光點電影關鍵字。')
+            if self.eslite_time and not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]', self.eslite_time):
+                raise ValueError('場次時間請輸入 HH:MM。')
+            if type(self.tickets) is not int or not 1 <= self.tickets <= 6:
+                raise ValueError('光點每筆限 1～6 張。')
         if not isinstance(self.eslite_movie, str) or not isinstance(self.eslite_time, str):
             raise ValueError("誠品電影名稱與場次時間格式錯誤。")
         if self.url == BOOKING_SITES["誠品"]:
@@ -188,7 +207,7 @@ class Settings:
             or parts.username or parts.password
         ):
             raise ValueError("請輸入完整的 http:// 或 https:// 網址（不可包含帳號密碼）。")
-        if self.url not in (BOOKING_SITES["誠品"], BOOKING_SITES["美麗華影城"]) and not self.cinema.strip():
+        if self.url not in (SPOT_URL, BOOKING_SITES["誠品"], BOOKING_SITES["美麗華影城"]) and not self.cinema.strip():
             raise ValueError("請輸入影城名稱，文字須與網站選項一致。")
         if type(self.tickets) is not int or not 1 <= self.tickets <= 20:
             raise ValueError("票數必須是 1～20 的整數；實際上限仍以網站為準。")

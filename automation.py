@@ -793,6 +793,10 @@ class BrowserWorker(threading.Thread):
         try:
             if self.stop_event.is_set():
                 return
+            if self.settings.url == BOOKING_SITES['光點華山']:
+                from spot import run_worker
+                run_worker(self)
+                return
             if self.settings.url == BOOKING_SITES["美麗華影城"]:
                 self.run_miramar()
                 return

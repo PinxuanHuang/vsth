@@ -13,6 +13,7 @@ from config import BOOKING_SITES, CINEMAS, ESLITE_CINEMAS, MIRAMAR_CINEMAS, SEAT
 from ticket_types import (TICKET_TYPES, ESLITE_TICKET_TYPES,
                           get_ticket_type, get_eslite_ticket_type)
 from ticket_types import MIRAMAR_TICKET_TYPES, get_miramar_ticket_type
+from spot_settings import SPOT_URL, SPOT_TICKETS
 
 
 class App(tk.Tk):
@@ -41,6 +42,9 @@ class App(tk.Tk):
         ttk.Label(frame, text="手動進入購票專區後，自動選影城、電影與指定場次。", foreground="#52627a").grid(row=1, column=0, columnspan=3, sticky="w", pady=(4, 22))
         self.variables = {name: tk.StringVar() for name in ("url", "cinema", "eslite_cinema", "tickets", "cinema_selector", "tickets_selector", "agree_selector", "login_email", "login_password", "eslite_movie", "eslite_time")}
         self.agree = tk.BooleanVar()
+        for key in ('spot_ticket_name', 'spot_fallback_name', 'spot_preferred'):
+            self.variables[key] = tk.StringVar()
+        self.spot_cinema = tk.StringVar(value='光點華山電影館')
         self.variables['miramar_cinema'] = tk.StringVar()
         self.booking_site = tk.StringVar()
         self.ticket_type = tk.StringVar()
@@ -105,7 +109,7 @@ class App(tk.Tk):
         eslite_frame = ttk.Frame(date_frame)
         eslite_frame.grid(row=1, column=0, columnspan=8, sticky="ew", pady=(12, 0))
         eslite_frame.columnconfigure(1, weight=1)
-        ttk.Label(eslite_frame, text="電影關鍵字（誠品／美麗華）").grid(row=0, column=0, padx=(0, 10))
+        ttk.Label(eslite_frame, text="電影關鍵字（誠品／美麗華／光點）").grid(row=0, column=0, padx=(0, 10))
         self.eslite_movie_entry = ttk.Entry(eslite_frame, textvariable=self.variables["eslite_movie"])
         self.eslite_movie_entry.grid(row=0, column=1, sticky="ew")
         ttk.Label(eslite_frame, text="場次時間（HH:MM）").grid(row=0, column=2, padx=(12, 8))
@@ -113,11 +117,19 @@ class App(tk.Tk):
         self.eslite_time_entry.grid(row=0, column=3)
         self.inputs.extend([self.eslite_movie_entry, self.eslite_time_entry])
         tabs = ttk.Notebook(frame)
+        spot_frame = ttk.Frame(tabs, padding=12)
+        spot_frame.columnconfigure(1, weight=1)
+        tabs.add(spot_frame, text='光點華山')
+        ttk.Label(spot_frame, text='優先座位（6排3號,6排1號）').grid(row=0, column=0, padx=(0, 10))
+        self.spot_preferred_entry = ttk.Entry(spot_frame, textvariable=self.variables['spot_preferred'])
+        self.spot_preferred_entry.grid(row=0, column=1, sticky='ew')
+        self.inputs.append(self.spot_preferred_entry)
         tabs.grid(row=7, column=0, columnspan=3, sticky="ew")
         seats = ttk.Frame(tabs, padding=12)
         advanced = ttk.Frame(tabs, padding=12)
         tabs.add(seats, text="座位偏好")
         tabs.add(advanced, text="進階欄位設定")
+        tabs.select(seats)
         member = ttk.Frame(tabs, padding=12)
         member.columnconfigure(1, weight=1)
         tabs.add(member, text="會員登入")
@@ -286,6 +298,20 @@ class App(tk.Tk):
             entry.configure(state="normal" if (eslite or miramar) and not running else "disabled")
         for combo in (self.cinema_combo, self.session_combo):
             combo.configure(state="disabled" if running else "readonly")
+        spot = self.booking_site.get() == '光點華山'
+        self.spot_preferred_entry.configure(state='normal' if spot and not running else 'disabled')
+        if spot:
+            self.cinema_combo.configure(textvariable=self.spot_cinema, values=['光點華山電影館'], state='disabled')
+            self.ticket_combo.grid_configure(row=1, column=0, columnspan=3)
+            self.fallback_ticket_label.grid_configure(row=2)
+            self.fallback_ticket_combo.grid_configure(row=3, column=0, columnspan=3)
+            self.ticket_combo.configure(textvariable=self.variables['spot_ticket_name'], values=SPOT_TICKETS,
+                                        state='disabled' if running else 'normal')
+            self.fallback_ticket_combo.configure(textvariable=self.variables['spot_fallback_name'], values=('', *SPOT_TICKETS),
+                                                 state='disabled' if running else 'normal')
+            for entry in (self.eslite_movie_entry, self.eslite_time_entry):
+                entry.configure(state='disabled' if running else 'normal')
+        self.update_seat_controls(running=running)
 
     def update_days(self, event=None):
         year, month = self.date_vars["year"].get(), self.date_vars["month"].get()
@@ -313,7 +339,9 @@ class App(tk.Tk):
         self.seat_combo.configure(state="disabled" if running else "readonly")
         self.direction_combo.configure(state="disabled" if running or manual else "readonly")
         self.seat_check.configure(state="disabled" if running or manual else "normal")
-        self.seat_preferred_entry.configure(state="disabled" if running or manual else "normal")
+        spot = self.booking_site.get() == '光點華山'
+        self.seat_preferred_entry.configure(state="disabled" if running or manual or spot else "normal")
+        self.spot_preferred_entry.configure(state='normal' if spot and not running and not manual else 'disabled')
         for entry in self.seat_range_inputs:
             entry.configure(state="normal" if not running and self.seat_mode.get() == "自訂範圍" else "disabled")
 
@@ -380,7 +408,7 @@ class App(tk.Tk):
                                 session_position="first" if self.session_position.get() == "第一場" else "last")
             if settings.url not in ("demo://ticket", "demo://seats"):
                 settings.showtime = self.selected_showtime()
-            if settings.url not in (BOOKING_SITES["誠品"], BOOKING_SITES["美麗華影城"]) and settings.cinema not in CINEMAS:
+            if settings.url not in (SPOT_URL, BOOKING_SITES["誠品"], BOOKING_SITES["美麗華影城"]) and settings.cinema not in CINEMAS:
                 raise ValueError("請從下拉選單選擇影城。")
             save_settings(settings)
         except Exception as exc:
